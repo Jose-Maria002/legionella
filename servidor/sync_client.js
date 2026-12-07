@@ -2,7 +2,7 @@
    Los datos siguen guardándose en el dispositivo (funciona sin conexión) y además se suben/bajan
    de tu Google Drive a través de tu script de Google (servidor/Codigo.gs). */
 window.SYNC=(function(){
- const DEFAULT_URL='';                       /* dirección del script de Google (se puede poner también desde la app) */
+ const DEFAULT_URL='https://script.google.com/macros/s/AKfycbxJUWv9QFK_phz-KpT9uJQiRjw3IyV33EAQfnu_xgV7EzLT7qkpEJHgbm54Xz-XVHJH/exec';                       /* dirección del script de Google (se puede poner también desde la app) */
  const LS=window.localStorage,rawSet=Storage.prototype.setItem.bind(LS),rawGet=Storage.prototype.getItem.bind(LS),rawRem=Storage.prototype.removeItem.bind(LS);
  const isApp=k=>/^legionella|^hiperclor|^mues_/.test(k);
  const EXC=/^legsync_|^legionella_autocopia$|^legionella_ultima_copia$|^legionella_v2$|^_lastFile$/;

@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
 <title>Registros Legionella · RD 487/2022</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d2340">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Legionella">
 
 <script src="lib/jspdf.umd.min.js"></script>
 <script src="lib/jspdf.plugin.autotable.min.js"></script>
@@ -650,6 +658,7 @@ input,select,textarea{max-width:100%;min-width:0}
     <button class="sbar-btn" onclick="saveAsProject()" title="Guardar como nuevo archivo JSON">💾 Guardar como...</button>
     <button class="sbar-btn" onclick="newProject()" title="Crear proyecto nuevo vacío">🆕 Nuevo</button>
     <button class="sbar-btn" id="bak-btn" onclick="BAK.abrir()" title="Copia de seguridad completa">🛡 Copia de seguridad</button>
+    <button class="sbar-btn" id="inst-btn" onclick="APP.instalar()" style="display:none" title="Instalar como aplicación en este dispositivo">📲 Instalar app</button>
     <!-- fallback input para navegadores sin File System Access API -->
     <input type="file" id="fsa-fallback-open" accept=".json" style="display:none" onchange="fallbackOpen(this)">
     <span class="sbar-sep"></span>
@@ -6741,6 +6750,19 @@ navRows();
 <script>
 /* centrar el paso activo en la barra de pasos (móvil y tablet) */
 (function(){const _g=window.goStep;if(_g)window.goStep=function(n){const r=_g.apply(this,arguments);try{const s=document.getElementById('sb'+n),bar=s&&s.parentElement;if(bar&&bar.scrollWidth>bar.clientWidth)bar.scrollTo({left:s.offsetLeft-bar.clientWidth/2+s.offsetWidth/2,behavior:'smooth'});}catch(e){}return r;};})();
+</script>
+<script>
+/* ═══ APP INSTALABLE (PWA) · funciona sin conexión y se actualiza sola desde GitHub ═══ */
+window.APP=(function(){let ev=null;const btn=()=>document.getElementById('inst-btn');
+ const inst=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(e=>console.warn('SW',e)));
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=btn();if(b&&!inst())b.style.display='';});
+ window.addEventListener('appinstalled',()=>{const b=btn();if(b)b.style.display='none';try{showToast('📲 App instalada. Búscala en tu escritorio o pantalla de inicio.','#86efac',6000);}catch(e){}});
+ document.addEventListener('DOMContentLoaded',()=>{const b=btn();if(b&&ios&&!inst()&&/^https:$/.test(location.protocol))b.style.display='';});
+ return{instalar:()=>{if(ev){ev.prompt();ev.userChoice.finally(()=>{ev=null;});return;}
+  if(ios)alert('Para instalarla en iPhone / iPad:\n\n1. Ábrela en Safari.\n2. Pulsa el botón Compartir (cuadrado con flecha ↑).\n3. Elige «Añadir a pantalla de inicio».\n\nOjo: en iPhone/iPad la app instalada tiene sus propios datos; restaura en ella tu copia de seguridad.');
+  else alert('Usa el menú del navegador (⋮) → «Instalar aplicación» o «Añadir a pantalla de inicio».');}};})();
 </script>
 </body>
 </html>

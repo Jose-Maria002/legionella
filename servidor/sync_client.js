@@ -7,7 +7,7 @@ window.SYNC=(function(){
  const isApp=k=>/^legionella|^hiperclor|^mues_/.test(k);
  const EXC=/^legsync_|^legionella_autocopia$|^legionella_ultima_copia$|^legionella_v2$|^_lastFile$/;
  const syncable=k=>isApp(k)&&!EXC.test(k);
- const IDBK=new Set();let ready=false,suppress=false,busy=false,tPush=null,state='off',lastOk=null,banner=null;
+ const IDBK=new Set();let bloqueado=false,arrancado=false,oculto=0;const BLOQ_MIN=15;let ready=false,suppress=false,busy=false,tPush=null,state='off',lastOk=null,banner=null;
  const J=(k,d)=>{try{const v=rawGet(k);return v?JSON.parse(v):d;}catch(e){return d;}};
  const cfg=()=>Object.assign({url:DEFAULT_URL},J('legsync_cfg',{}));
  const meta=()=>Object.assign({rev:0,inited:0,dirty:{},pt:{},h:{}},J('legsync_meta',{}));
@@ -15,6 +15,8 @@ window.SYNC=(function(){
  const tk=()=>rawGet('legsync_tk')||'',user=()=>J('legsync_user',{});
  const hash=s=>{let h=5381,i=s.length;while(i)h=(h*33)^s.charCodeAt(--i);return s.length+':'+(h>>>0).toString(36);};
  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ async function pwHash(u,p,salt){const e=new TextEncoder(),k=await crypto.subtle.importKey('raw',e.encode(p),'PBKDF2',false,['deriveBits']);
+  const b=await crypto.subtle.deriveBits({name:'PBKDF2',salt:e.encode(salt+'|'+String(u).toLowerCase()),iterations:120000,hash:'SHA-256'},k,256);return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('');}
  function toast(t,c,ms){try{showToast(t,c||'#e2e8f0',ms||4000);}catch(e){console.log(t);}}
 
  /* ── marcar cambios locales ── */
@@ -79,7 +81,7 @@ window.SYNC=(function(){
   ready=true;mostrarAviso(aplicar,r.rev);setState('remote');}
  async function hecho(aplicar,rev){const m=meta();await apply(aplicar);aplicar.forEach(it=>{m.pt[it.k]=it.t;m.h[it.k]=hash(it.v);delete m.dirty[it.k];});m.rev=rev;setMeta(m);
   recargar('☁ Actualizado con los cambios de otro dispositivo');}
- function recargar(msg){try{sessionStorage.setItem('legsync_msg',msg);}catch(e){}
+ function recargar(msg){try{sessionStorage.setItem('legsync_msg',msg);sessionStorage.setItem('legsync_ok',String(Date.now()));}catch(e){}
   let n=0;try{n=Number(sessionStorage.getItem('legsync_rl')||0);sessionStorage.setItem('legsync_rl',String(n+1));}catch(e){}
   if(n>3){toast(msg+' (recarga la página)');return;}location.reload();}
  function mostrarAviso(aplicar,rev){if(banner)banner.remove();banner=document.createElement('div');
@@ -98,7 +100,7 @@ window.SYNC=(function(){
   o.querySelectorAll('button').forEach(b=>b.onclick=()=>{o.remove();res(b.dataset.q);});document.body.appendChild(o);});}
 
  /* ── pantalla de acceso ── */
- function showLogin(msg){let o=document.getElementById('sync-login');if(o)o.remove();o=document.createElement('div');o.id='sync-login';
+ function showLogin(msg){bloqueado=true;let o=document.getElementById('sync-login');if(o)o.remove();o=document.createElement('div');o.id='sync-login';
   o.style.cssText='position:fixed;inset:0;z-index:100001;background:linear-gradient(160deg,#0d2340,#1e3a8a);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif';
   const u=user();o.innerHTML='<form style="background:#fff;border-radius:18px;max-width:380px;width:100%;padding:26px 22px;box-shadow:0 20px 60px rgba(0,0,0,.4)">'+
   '<div style="display:flex;gap:12px;align-items:center;margin-bottom:18px"><img src="icons/icon-192.png" alt="" style="width:46px;height:46px;border-radius:12px"><div><b style="font-size:18px;color:#0d2340">Control de Legionella</b><div style="font-size:12px;color:#64748b">RD 487/2022 · acceso</div></div></div>'+
@@ -110,10 +112,19 @@ window.SYNC=(function(){
   document.body.appendChild(o);const f=o.querySelector('form');setTimeout(()=>f[u.u?'p':'u'].focus(),50);
   o.querySelector('#sync-lcfg').onclick=e=>{e.preventDefault();const v=prompt('Dirección (URL) de tu script de Google:',cfg().url||'');if(v!=null){const c=cfg();c.url=v.trim();rawSet('legsync_cfg',JSON.stringify(c));}};
   f.onsubmit=async e=>{e.preventDefault();const er=o.querySelector('#sync-lerr'),b=f.querySelector('button');er.textContent='';b.disabled=true;b.textContent='Entrando…';
-   try{if(!cfg().url)throw new Error('Falta la dirección del servidor (enlace de abajo)');const r=await api({a:'login',u:f.u.value.trim(),p:f.p.value});
+   const uu=f.u.value.trim(),pp=f.p.value;
+   try{if(!cfg().url)throw new Error('Falta la dirección del servidor (enlace de abajo)');let r=null,red=false;
+    try{r=await api({a:'login',u:uu,p:pp});}catch(e2){red=true;}
+    if(red){/* sin conexión: se comprueba con la huella guardada en el último acceso */
+     const L=J('legsync_pw',null);if(!L||L.u.toLowerCase()!==uu.toLowerCase())throw new Error('Sin conexión con el servidor. La primera vez en este dispositivo necesitas internet.');
+     if(await pwHash(uu,pp,L.s)!==L.h)throw new Error('Usuario o contraseña incorrectos');
+     desbloquear(o,user().nombre||uu,true);return;}
     if(!r.ok)throw new Error(r.error||'No se ha podido entrar');rawSet('legsync_tk',r.token);rawSet('legsync_user',JSON.stringify({u:r.u,nombre:r.nombre}));
-    o.remove();toast('👋 Hola, '+(r.nombre||r.u),'#86efac');pintar();await pull(true);programar();}
-   catch(err){er.textContent=err.message==='Failed to fetch'?'Sin conexión con el servidor. Revisa internet o la dirección.':err.message;b.disabled=false;b.textContent='Entrar';}};}
+    try{const sl=Math.random().toString(36).slice(2)+Date.now().toString(36);rawSet('legsync_pw',JSON.stringify({u:r.u,s:sl,h:await pwHash(r.u,pp,sl)}));}catch(e3){}
+    desbloquear(o,r.nombre||r.u,false);}
+   catch(err){er.textContent=err.message;b.disabled=false;b.textContent='Entrar';f.p.value='';f.p.focus();}};}
+ async function desbloquear(o,nombre,offline){o.remove();bloqueado=false;toast('👋 Hola, '+nombre+(offline?' · sin conexión: se sincronizará al volver internet':''),'#86efac');pintar();
+  if(tk()){if(!arrancado){arrancado=true;await pull(true);}else await pull(null);}programar();}
 
  /* ── indicador y ventana de sincronización ── */
  const ST={off:['☁','Sincronización desactivada'],ok:['☁✓','Sincronizado'],pend:['☁…','Cambios pendientes de subir'],sync:['☁↻','Sincronizando…'],offline:['☁✕','Sin conexión: se subirá al volver'],err:['☁⚠','Error al sincronizar'],remote:['☁↓','Hay cambios de otro dispositivo']};
@@ -134,13 +145,15 @@ window.SYNC=(function(){
   document.body.appendChild(o);}
  const cerrarPanel=()=>{const o=document.getElementById('sync-ov');if(o)o.remove();};
  let timers=false;function programar(){if(timers)return;timers=true;
-  setInterval(()=>{if(!tk())return;push().then(()=>pull(false));},90000);
-  document.addEventListener('visibilitychange',()=>{if(!tk())return;if(document.hidden)push();else push().then(()=>pull(null));});
+  setInterval(()=>{if(!tk()||bloqueado)return;push().then(()=>pull(false));},90000);
+  document.addEventListener('visibilitychange',()=>{if(!tk())return;if(document.hidden)push();else if(!bloqueado)push().then(()=>pull(null));});
   window.addEventListener('online',()=>{if(tk())push().then(()=>pull(false));});window.addEventListener('offline',()=>setState('offline'));}
  async function init(){const b=document.getElementById('sync-btn');if(b)b.onclick=panel;
   try{const msg=sessionStorage.getItem('legsync_msg');if(msg){sessionStorage.removeItem('legsync_msg');setTimeout(()=>toast(msg,'#86efac',5000),800);}setTimeout(()=>{try{sessionStorage.removeItem('legsync_rl');}catch(e){}},15000);}catch(e){}
-  pintar();if(!cfg().url)return;if(!tk()){showLogin();return;}
-  await pull(true);programar();}
+  pintar();if(!cfg().url)return;
+  let pase=0;try{pase=Number(sessionStorage.getItem('legsync_ok')||0);sessionStorage.removeItem('legsync_ok');}catch(e){}
+  if(pase&&Date.now()-pase<30000&&tk()){arrancado=true;await pull(true);programar();}else showLogin();
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){oculto=Date.now();return;}if(!bloqueado&&oculto&&Date.now()-oculto>BLOQ_MIN*60000)showLogin('Has estado fuera un rato: vuelve a introducir tu contraseña.');});}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else setTimeout(init,0);
  return{panel,
   conectar:()=>{const v=(document.getElementById('sync-url')||{}).value||'';const c=cfg();c.url=v.trim();rawSet('legsync_cfg',JSON.stringify(c));cerrarPanel();if(!c.url){toast('Pega primero la dirección del script');return;}showLogin();},
@@ -149,6 +162,6 @@ window.SYNC=(function(){
    const r=await api({a:'pull',tk:tk(),since:0});if(!r.ok)return toast('Error: '+r.error);await hecho(r.items,r.rev);},
   subirTodo:async()=>{if(!confirm('Los datos de ESTE dispositivo sustituirán a los de tu Google Drive. ¿Seguir?'))return;cerrarPanel();await push(true,true);toast('☁ Subido todo','#86efac');},
   salir:async()=>{if(!confirm('¿Cerrar sesión en este dispositivo? (los datos se quedan guardados aquí)'))return;cerrarPanel();const m=meta();if(Object.keys(m.dirty).length)await push();
-   try{await api({a:'logout',tk:tk()});}catch(e){}rawRem('legsync_tk');setState('off');showLogin();},
+   try{await api({a:'logout',tk:tk()});}catch(e){}rawRem('legsync_tk');rawRem('legsync_pw');setState('off');showLogin();},
   marcarTodo:async()=>{const ids=await allIds(),m=meta(),t=Date.now();ids.forEach(id=>m.dirty[id]=t);m.h={};setMeta(m);},
   _meta:meta,_push:push,_pull:pull};})();

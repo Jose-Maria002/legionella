@@ -175,6 +175,12 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 .cp-inner{max-width:980px;margin:0 auto;padding:14px 14px 16px}
 .cp-header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .cp-header h3{color:#fff;font-size:.95rem;font-weight:700;flex:1}
+.presu-cli{display:flex;gap:12px;align-items:flex-start;border:1.5px dashed #cbd5e1;background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:14px;cursor:pointer}
+.presu-cli input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:#d97706}.presu-cli b{display:block;color:#0d2340;font-size:.92rem}.presu-cli small{display:block;color:#64748b;font-size:.76rem;margin-top:2px;line-height:1.4}
+.presu-cli.on{border:2px solid #f59e0b;background:#fffbeb}.presu-cli.on b{color:#b45309}
+.ci-badge{display:inline-block;background:#f59e0b;color:#fff;font-size:.62rem;font-weight:800;padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:middle;letter-spacing:.3px}
+.ci-filt{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}.ci-filt button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:999px;padding:4px 12px;font-size:.74rem;font-weight:600;cursor:pointer}.ci-filt button.on{background:#fff;color:#0d2340}
+.client-item.presu{border-left:4px solid #f59e0b}
 .client-item{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border-radius:8px;padding:9px 12px;margin-bottom:7px}
 .client-item:hover{background:rgba(255,255,255,.14)}
 .ci-info{flex:1;min-width:0}
@@ -718,6 +724,8 @@ input,select,textarea{max-width:100%;min-width:0}
 <div class="main">
 <!-- ═══ PASO 1 ═══ -->
 <div class="panel active" id="panel-1">
+  <label class="presu-cli" id="presu-cli"><input type="checkbox" id="f-presu" onchange="setPresuCli(this.checked)">
+    <span><b>📋 Cliente de presupuesto</b><small>Aún no es cliente: rellenas sus datos como siempre y se guarda en la lista marcado como «Presupuesto», <b>sin pasar al cronograma</b>. Cuando lo contrate, desmarca la casilla (o pulsa «✔ Hacer cliente» en la lista) y vuelve a guardarlo.</small></span></label>
   <div class="card">
     <div class="card-title">Datos de Cliente</div>
     <div class="grid-2">
@@ -1646,7 +1654,7 @@ function showToast(msg,col='#86efac',dur=3000){
 const SAVE_KEY='legionella_v2';
 let fileHandle=null;  // File System Access API handle
 
-function collectSave(){return Object.assign(_collectSave0(),{alojamiento:!!S.alojamiento});}
+function collectSave(){return Object.assign(_collectSave0(),{alojamiento:!!S.alojamiento,presupuesto:!!S.presupuesto});}
 function _collectSave0(){
   return{nombre:S.nombre,nif:S.nif,dir:S.dir,municipio:S.municipio,provincia:S.provincia,
     resp:S.resp,empresa:S.empresa,numaut:S.numaut,anio:S.anio,tel:S.tel,
@@ -2536,22 +2544,29 @@ function renderClientList(){
   const clients=getClients();
   const box=document.getElementById('client-list');if(!box)return;
   if(!clients.length){box.innerHTML='<p class="cp-empty">Sin instalaciones guardadas · Pulsa «Guardar instalación actual» para añadir una</p>';return;}
-  box.innerHTML=clients.map((cl,i)=>`
-    <div class="client-item">
+  const isP=cl=>!!(cl.presu||(cl.data&&cl.data.presupuesto)),nP=clients.filter(isP).length,F=window._cliF||'';
+  const fb=(k,l)=>`<button class="${F===k?'on':''}" onclick="window._cliF='${k}';renderClientList()">${l}</button>`;
+  box.innerHTML=(nP?'<div class="ci-filt">'+fb('','Todos ('+clients.length+')')+fb('c','Clientes ('+(clients.length-nP)+')')+fb('p','📋 Presupuestos ('+nP+')')+'</div>':'')+clients.map((cl,i)=>(F==='p'&&!isP(cl))||(F==='c'&&isP(cl))?'':`
+    <div class="client-item${isP(cl)?' presu':''}">
       <div class="ci-info">
-        <strong>${esc(cl.nombre||'Sin nombre')}</strong>
+        <strong>${esc(cl.nombre||'Sin nombre')}${isP(cl)?'<span class="ci-badge">PRESUPUESTO</span>':''}</strong>
         <span>${esc(cl.direccion||'')}${cl.municipio?' · '+esc(cl.municipio):''}  ·  Guardado: ${cl.lastModified||'—'}</span>
       </div>
-      <button class="ci-btn" onclick="loadClient(${i})">📂 Cargar</button>
+      ${isP(cl)?`<button class="ci-btn" onclick="hacerCliente(${i})" title="Ya lo ha contratado: pasa a ser cliente y entra en el cronograma">✔ Hacer cliente</button>`:''}<button class="ci-btn" onclick="loadClient(${i})">📂 Cargar</button>
       <button class="ci-btn del" onclick="deleteClient(${i})">✕</button>
     </div>`).join('');
 }
+function setPresuCli(v){S.presupuesto=!!v;const c=document.getElementById('presu-cli'),i=document.getElementById('f-presu');if(c)c.classList.toggle('on',!!v);if(i)i.checked=!!v;try{autoSave();}catch(e){}}
+function hacerCliente(i){const L=getClients(),cl=L[i];if(!cl)return;if(!confirm('«'+cl.nombre+'» pasa a ser cliente y entrará en el cronograma. ¿Seguir?'))return;
+  cl.presu=false;if(cl.data)cl.data.presupuesto=false;saveClients(L);
+  if((S.nombre||'')===cl.nombre&&(S.dir||'')===(cl.direccion||''))setPresuCli(false);
+  try{CRON.importRL(true);}catch(e){}renderClientList();showToast('✔ '+cl.nombre+' ya es cliente');}
 function saveCurrentAsClient(){
   sync();
   const clients=getClients();
   const existing=clients.findIndex(cl=>cl.nombre===S.nombre&&cl.direccion===S.dir);
   const entry={
-    nombre:S.nombre||'Sin nombre',direccion:S.dir||'',municipio:S.municipio||'',
+    nombre:S.nombre||'Sin nombre',direccion:S.dir||'',municipio:S.municipio||'',presu:!!S.presupuesto,
     lastModified:new Date().toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'})+' '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}),
     data:collectSave()
   };
@@ -2560,7 +2575,7 @@ function saveCurrentAsClient(){
     clients[existing]=entry;
   }else{clients.unshift(entry);}
   saveClients(clients);renderClientList();
-  showToast('✅ Guardado: '+entry.nombre);
+  showToast(entry.presu?'📋 Guardado como presupuesto: '+entry.nombre+' (no pasa al cronograma)':'✅ Guardado: '+entry.nombre);
 }
 function loadClient(idx){
   const cl=getClients()[idx];if(!cl)return;
@@ -4517,7 +4532,7 @@ function openFallback(inp){const f=inp.files[0];if(!f)return;const r=new FileRea
 
 /* ── importar / fusionar (nunca borra nada) ── */
 function key(c){return norm(c.nombre)+'|'+norm(c.dir);}
-function addClient(src){const k=norm(src.nombre)+'|'+norm(src.dir||src.direccion);
+function addClient(src){if(src&&(src.presu||(src.data&&src.data.presupuesto)))return false;const k=norm(src.nombre)+'|'+norm(src.dir||src.direccion);
  if(D.clientes.some(c=>key(c)===k))return false;
  D.clientes.push(normClient({nombre:src.nombre,dir:src.dir||src.direccion||'',municipio:src.municipio||'',origen:'registros'}));return true;}
 function importRL(silent){let n=0,tot=0;
@@ -5430,6 +5445,7 @@ window.LD=(function(){
   n.forEach((l,i)=>doc.text(l,M,y+i*3));return y+n.length*3+4;}
  function toCrono(mode){mode=mode||'both';if(!window.CRON){alert('El cronograma no está disponible en este archivo.');return;}
   const nombre=(S.nombre||'').trim();if(!nombre){alert('Indica primero el nombre de la instalación (paso 1).');return;}
+  if(S.presupuesto){alert('«'+nombre+'» está marcado como cliente de presupuesto (paso 1) y no pasa al cronograma.\n\nCuando lo contrate, desmarca «Cliente de presupuesto» en el paso 1 y vuelve a intentarlo.');return;}
   const items=list().map(e=>({e,i:info(e)})).filter(x=>x.i).map(x=>({key:x.e.key,label:x.e.label,freq:x.e.freq,ld:iso(x.i.ld),rec:iso(x.i.rec),inst:({RIEGO:'riego',FO:'fo',COND:'cond',ENFR:'enfr'})[x.e.rt]||'',mesIni:(x.e.seas&&!seasAll(x.e.seas))?seasOf(x.e.seas).ini:0,mesFin:(x.e.seas&&!seasAll(x.e.seas))?seasOf(x.e.seas).fin:0}));
   if(!items.length){alert('Indica la fecha de L+D de al menos un elemento (paso 3).');return;}
   if(S.contratoIni&&S.contratoFin&&S.contratoFin<S.contratoIni){alert('La fecha de fin de contrato es anterior a la de inicio (paso 1).');return;}
@@ -7129,7 +7145,7 @@ return{render,
 (function(){
  const _g=window.goStep;window.goStep=function(n){_g(n);if(n===10)PRE.render();};
  const _cs=collectSave;collectSave=function(){const o=_cs();o.presu=S.presu||null;return o;};
- const _a=window.applyLoad;window.applyLoad=function(d){const r=_a.apply(this,arguments);S.presu=(d&&d.presu)||null;try{PRE.render();}catch(e){}return r;};
+ const _a=window.applyLoad;window.applyLoad=function(d){const r=_a.apply(this,arguments);S.presu=(d&&d.presu)||null;try{setPresuCli(!!(d&&d.presupuesto));}catch(e){}try{PRE.render();}catch(e){}return r;};
 })();
 
 </script>

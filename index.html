@@ -133,6 +133,16 @@
 #hcApp .hint{margin-bottom:0}
 #hcApp .hc-link{border:1.5px solid var(--accent);border-radius:8px;padding:10px;display:grid;gap:8px;background:var(--paper)}
 #hcApp .hc-link .btns{display:flex;gap:6px;flex-wrap:wrap}
+#hcApp .hc-link>*,#hcApp .hc-ramal>*{min-width:0}#hcApp .rm-tools .btn{flex:none;padding:5px 8px}#hcApp .hc-ramal .f input{width:100%;box-sizing:border-box}
+#hcApp .hc-ramal{display:grid;gap:8px;min-width:0;border:1px dashed var(--accent);border-radius:10px;padding:8px;background:#fff}
+#hcApp .hc-ramal[hidden]{display:none}
+#hcApp .seg2{display:flex;gap:6px}#hcApp .seg2 label{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;border:1.5px solid #cbd5e1;border-radius:8px;padding:6px;font-weight:700;cursor:pointer;font-size:.85rem}
+#hcApp .seg2 label:has(input:checked){border-color:var(--accent);background:#eff6ff;color:#1d4ed8}
+#hcApp .rm-tools{display:flex;gap:6px}#hcApp .rm-tools input{flex:1;min-width:0;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:.85rem}
+#hcApp .rm-list{max-height:260px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc}
+#hcApp .rm-list label{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border-bottom:1px solid #eef2f7;font-size:.82rem;cursor:pointer}
+#hcApp .rm-list label:last-child{border-bottom:0}#hcApp .rm-list label small{display:block;color:#64748b}
+#hcApp .rm-list .rm-g{padding:5px 8px;font-size:.72rem;font-weight:800;color:#1e3a8a;background:#e0e7ff;position:sticky;top:0}
 .main:has(#panel-8.active){max-width:1560px}
 </style>
 <style>
@@ -1210,6 +1220,13 @@ input,select,textarea{max-width:100%;min-width:0}
         <h2>Desde Cliente / Razón Social</h2>
         <div class="f"><label for="hcRlCli">Cliente</label><select id="hcRlCli"></select></div>
         <div class="f"><label for="hcRlRed">Puntos terminales</label><select id="hcRlRed"></select></div>
+        <div id="hcRamal" class="hc-ramal" hidden>
+          <div class="seg2" role="radiogroup" aria-label="Agua del ramal"><label><input type="radio" name="hcRmW" value="acs" checked> ACS</label><label><input type="radio" name="hcRmW" value="af"> AFCH</label></div>
+          <div class="f"><label for="hcRmNom">Nombre del ramal (opcional)</label><input id="hcRmNom" type="text" placeholder="Ej.: Ramal planta 2 · vestuarios"></div>
+          <div class="rm-tools"><input id="hcRmQ" type="search" placeholder="🔍 Buscar punto…"><button class="btn small" id="hcRmAll" type="button">Todos</button><button class="btn small" id="hcRmNone" type="button">Ninguno</button></div>
+          <div id="hcRmList" class="rm-list"></div>
+          <div class="hint" id="hcRmN"></div>
+        </div>
         <div class="btns"><button class="btn primary" id="hcRlLoad" type="button">Cargar cliente y puntos</button><button class="btn small" id="hcRlCliOnly" type="button">Solo datos del cliente</button></div>
         <div class="hint" id="hcRlHint"></div>
       </div>
@@ -6552,23 +6569,43 @@ function build(d,key){const M=new Map(),order=[];
 function fillCli(){const s=$('hcRlCli');if(!s)return;const v=s.value;let L=[];try{L=getClients();}catch(e){}
  s.innerHTML='<option value="">'+(S.nombre?escH(S.nombre)+' (cliente actual)':'Cliente actual (sin nombre en el paso 1)')+'</option>'+L.map((c,i)=>'<option value="'+i+'">'+escH(c.nombre||'Sin nombre')+'</option>').join('');
  if([...s.options].some(o=>o.value===v))s.value=v;fillRed();}
+/* ── RAMAL: solo ACS o solo AFCH, con los puntos que elijas ── */
+const RM={sel:{}};
+const rmW=()=>(document.querySelector('input[name=hcRmW]:checked')||{}).value||'acs';
+function rmPts(d){const w=rmW(),L=[];nets(d).filter(n=>n.t===w).forEach(n=>n.pts.forEach((p,i)=>L.push({id:n.k+'#'+i,red:n.n.replace(/^(AFCH|ACS) · /,''),pt:i+1,lugar:lugar(p)||'Punto terminal',loc:p.localizacion||''})));return L;}
+function rmRender(){const d=src(),L=rmPts(d),q=nk($('hcRmQ').value);let g='',h='';
+ L.forEach(x=>{const vis=!q||nk(x.red+' '+x.pt+' '+x.lugar+' '+x.loc).indexOf(q)>=0;if(!vis)return;
+  if(x.red!==g){g=x.red;h+='<div class="rm-g">'+escH(g)+'</div>';}
+  h+='<label><input type="checkbox" data-id="'+escH(x.id)+'"'+(RM.sel[x.id]?' checked':'')+'><span><b>P.T.'+x.pt+'</b> '+escH(x.lugar)+(x.loc?'<small>'+escH(x.loc)+'</small>':'')+'</span></label>';});
+ $('hcRmList').innerHTML=L.length?(h||'<div class="hint" style="padding:8px">Ningún punto coincide con la búsqueda</div>'):'<div class="hint" style="padding:8px">Este cliente no tiene puntos de '+(rmW()==='acs'?'ACS':'AFCH')+'</div>';
+ rmCount(L);}
+function rmCount(L){L=L||rmPts(src());const n=L.filter(x=>RM.sel[x.id]).length;$('hcRmN').textContent=n+' de '+L.length+' puntos elegidos';$('hcRlLoad').disabled=!n;$('hcRlLoad').textContent=n?'Cargar ramal ('+n+' puntos)':'Elige los puntos del ramal';}
+function rmRows(d){const L=rmPts(d).filter(x=>RM.sel[x.id]),af=rmW()==='af';return L.map((x,i)=>({pt:i+1,lugar:x.lugar,loc:x.loc,af,acs:!af}));}
 function fillRed(){const s=$('hcRlRed'),d=src(),N=nets(d),v=s.value;
  const all=build(d,'all');
- s.innerHTML=N.length?'<option value="all">Todas las redes (AFCH + ACS unidas) · '+all.length+' puntos</option>'+N.map(n=>'<option value="'+n.k+'">'+escH(n.n)+' · '+n.pts.length+' puntos</option>').join(''):'<option value="">Sin puntos terminales</option>';
+ s.innerHTML=N.length?'<option value="all">Todas las redes (AFCH + ACS unidas) · '+all.length+' puntos</option>'+N.map(n=>'<option value="'+n.k+'">'+escH(n.n)+' · '+n.pts.length+' puntos</option>').join('')+'<option value="ramal">🔀 Ramal (elegir puntos)</option>':'<option value="">Sin puntos terminales</option>';
  if([...s.options].some(o=>o.value===v))s.value=v;
+ const ram=s.value==='ramal';$('hcRamal').hidden=!ram;if(ram){rmRender();return;}$('hcRlLoad').textContent='Cargar cliente y puntos';
  $('hcRlLoad').disabled=!N.length;
  $('hcRlHint').textContent=N.length?'Se cargan como P.T. · Lugar (tipo + descripción) · Localización. Los puntos que están en AFCH y en ACS llevan las dos aguas. El Excel sigue funcionando igual.':'Este cliente no tiene puntos terminales en el paso 3 (Tipos de instalación): sube el Excel de puntos o añádelos a mano.';}
 function cliFields(d){const f={};if(d.nombre)f.cliente=d.nombre;return f;}
 function syncCli(){if($('hcRlCli').value!=='')return;try{sync();}catch(e){}const n=(S.nombre||'').trim();if(n&&H().getState().cliente!==n)H().setFields({cliente:n});}
 function load(withPts){const d=src();if(!d)return;const f=cliFields(d);
- if(withPts){const rows=build(d,$('hcRlRed').value||'all');if(!rows.length){H().toast('No hay puntos terminales que cargar');return;}
+ const ram=$('hcRlRed').value==='ramal';
+ if(withPts){const rows=ram?rmRows(d):build(d,$('hcRlRed').value||'all');if(!rows.length){H().toast(ram?'Elige al menos un punto del ramal':'No hay puntos terminales que cargar');return;}
   const st=H().getState();if(!st.sample&&st.rows.length&&!confirm('Se sustituirán los '+st.rows.length+' puntos de la hoja por los '+rows.length+' de Registros. ¿Continuar?'))return;
   H().loadRows(rows);const af=rows.some(r=>r.af),acs=rows.some(r=>r.acs);
-  f.water={af:af||!acs,acs:acs||!af};f.inst='';}
+  f.water={af:af||!acs,acs:acs||!af};f.inst=ram?'Ramal '+(rmW()==='acs'?'ACS':'AFCH')+($('hcRmNom').value.trim()?' · '+$('hcRmNom').value.trim():''):'';}
  H().setFields(f);
- H().toast(withPts?'Cargados los puntos de «'+(d.nombre||'cliente')+'». Marca ahora el punto más lejano.':'Datos de «'+(d.nombre||'cliente')+'» copiados en la hoja');}
-$('hcRlCli').addEventListener('change',()=>{fillRed();const d=src();if(d&&d.nombre)H().setFields({cliente:d.nombre});});
+ H().toast(withPts?(ram?'Cargado el ramal ('+rmRows(d).length+' puntos) de «'+(d.nombre||'cliente')+'». Marca ahora el punto más lejano.':'Cargados los puntos de «'+(d.nombre||'cliente')+'». Marca ahora el punto más lejano.'):'Datos de «'+(d.nombre||'cliente')+'» copiados en la hoja');}
+$('hcRlCli').addEventListener('change',()=>{RM.sel={};fillRed();const d=src();if(d&&d.nombre)H().setFields({cliente:d.nombre});});
 $('hcRlLoad').addEventListener('click',()=>load(true));
+$('hcRlRed').addEventListener('change',fillRed);
+document.querySelectorAll('input[name=hcRmW]').forEach(r=>r.addEventListener('change',()=>{RM.sel={};rmRender();}));
+$('hcRmQ').addEventListener('input',rmRender);
+$('hcRmList').addEventListener('change',e=>{const c=e.target.closest('input[data-id]');if(!c)return;if(c.checked)RM.sel[c.dataset.id]=1;else delete RM.sel[c.dataset.id];rmCount();});
+$('hcRmAll').addEventListener('click',()=>{const q=nk($('hcRmQ').value);rmPts(src()).forEach(x=>{if(!q||nk(x.red+' '+x.pt+' '+x.lugar+' '+x.loc).indexOf(q)>=0)RM.sel[x.id]=1;});rmRender();});
+$('hcRmNone').addEventListener('click',()=>{RM.sel={};rmRender();});
 $('hcRlCliOnly').addEventListener('click',()=>load(false));
 /* navegación: paso 8 */
 const _g=window.goStep;window.goStep=function(n){_g(n);const b=$('sb8');

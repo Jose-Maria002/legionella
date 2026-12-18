@@ -1858,8 +1858,12 @@ async function saveAsProject(){
 
 // ─── NUEVO proyecto ──────────────────────────────────────
 function newProject(){
-  if(!confirm('¿Crear un proyecto nuevo?\nLos cambios no guardados se perderán.'))return;
-  fileHandle=null;location.reload();
+  if(!confirm('¿Crear un proyecto nuevo (cliente en blanco)?\nLo que no hayas guardado con «Guardar instalación actual» o «Guardar» se perderá.'))return;
+  fileHandle=null;try{clearTimeout(_ast);}catch(e){}
+  /* que no se restaure la sesión anterior y que no vuelva a pedir la contraseña */
+  try{localStorage.removeItem(SAVE_KEY);}catch(e){}
+  try{sessionStorage.setItem('legsync_ok',String(Date.now()));sessionStorage.setItem('legsync_msg','🆕 Proyecto nuevo en blanco');}catch(e){}
+  location.reload();
 }
 
 // ─── AUTO-SAVE automático ─────────────────────────────────
